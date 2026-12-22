@@ -341,5 +341,222 @@ $("#send").onsubmit = async e => {
   $("main").scrollTop = $("main").scrollHeight;
 };
 </script>
+  <style>
+nav{display:none}
+main{padding-top:14px}
+.screen h1:not(#peerName),#logout{display:none}
+body.guest .screen:not(#home){display:none!important}
+.top{position:relative;padding:calc(12px + env(safe-area-inset-top)) 16px 0}
+.bar{display:flex;align-items:center;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+#brand{font-size:26px;font-weight:800;margin-right:auto}
+.ico{width:40px;height:40px;display:grid;place-items:center}
+.ico svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round}
+#avatar{width:32px;height:32px;border-radius:50%;background:#fff;border:1px solid var(--line)}
+#section{font-size:14px;margin-top:8px;min-height:20px}
+#menu{position:absolute;right:16px;top:calc(100% - 26px);z-index:5;width:210px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px}
+#menu button,.theme,.opt{display:block;width:100%;text-align:left;padding:12px;border-radius:9px}
+.theme,.opt{background:var(--card);margin-bottom:8px}
+.theme.on{outline:2px solid var(--accent)}
+#recover{position:fixed;inset:0;z-index:10;background:var(--bg);padding:60px 20px}
+.photo{color:#fff}
+:root[data-theme=gray]{--bg:#1c1c1e;--card:#2a2a2d;--line:#3c3c40;--text:#f2f2f2;--mute:#a5a5aa}
+:root[data-theme=white]{--bg:#fff;--card:#f2f1f4;--line:#d9d6dd;--text:#1b1820;--mute:#66606d;--vip:#8a5b00;color-scheme:light}
+:root[data-theme=gray] body{background:#141416}
+:root[data-theme=white] body{background:#e9e7ec}
+:root[data-theme=white] .bubble.mine{background:#ffd9dd}
+</style>
+<script>
+(() => {
+const APP_NAME = "Datingapp";
+const fromRecovery = location.hash.includes("type=recovery");
+
+async function init() {
+  const q = s => document.querySelector(s), all = s => document.querySelectorAll(s);
+  const main = q("main");
+  if (q(".top") || !main || !q("#home") || typeof db === "undefined") return;
+  let userId = null, authSeen = false;
+  const notify = t => typeof say === "function" ? say(t) : alert(t);
+  const safe = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  const redirectTo = location.origin + location.pathname;
+
+  main.insertAdjacentHTML("beforebegin", `
+  <header class="top">
+    <div class="bar">
+      <button type="button" id="brand"></button>
+      <button type="button" class="ico" data-go="feed" aria-label="Feed"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke-dasharray="1.5 3.7"/></svg></button>
+      <button type="button" class="ico" data-go="messages" aria-label="Messages"><svg viewBox="0 0 24 24"><path d="M4 4h16v12h-7l-5 5v-5H4z"/></svg></button>
+      <button type="button" class="ico" data-go="home" aria-label="Edit profile"><span id="avatar"></span></button>
+      <button type="button" class="ico" id="burger" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+    </div>
+    <h2 id="section"></h2>
+    <div id="menu" hidden>
+      <button type="button" data-go="view">Wyświetl profil</button>
+      <button type="button" data-go="gallery">Moja galeria</button>
+      <button type="button" data-go="settings">Ustawienia</button>
+      <button type="button" id="menuOut">Wyloguj</button>
+    </div>
+  </header>`);
+
+  main.insertAdjacentHTML("beforeend", `
+  <section class="screen" id="feed"><p class="sub">Zdjęcia i nagrania: w kolejnym kroku.</p></section>
+  <section class="screen" id="view"><div id="preview"></div></section>
+  <section class="screen" id="gallery"><p class="sub">Albumy i przesyłanie: w kolejnym kroku.</p></section>
+  <section class="screen" id="settings">
+    <p class="sub">Motyw</p>
+    <button type="button" class="theme" data-theme-id="">Oryginalny</button>
+    <button type="button" class="theme" data-theme-id="gray">Ciemny</button>
+    <button type="button" class="theme" data-theme-id="white">Biały</button>
+    <p class="sub">Prywatność</p>
+    <label class="opt"><input type="checkbox" id="active"> Konto aktywne (widoczne)</label>
+    <label class="opt"><input type="checkbox" id="block"> Blokuj nowe rozmowy od wszystkich</label>
+    <p class="sub">Filtry (płeć, wiek, brak zdjęcia): wkrótce.</p>
+  </section>`);
+
+  q("#auth")?.insertAdjacentHTML("afterend", '<button type="button" class="alt" id="forgot">Nie pamiętasz hasła?</button>');
+  document.body.insertAdjacentHTML("beforeend", `
+  <div id="recover" hidden><form id="newPass">
+    <input type="password" id="pass2" placeholder="Nowe hasło" autocomplete="new-password" minlength="8" required>
+    <button class="btn">Zapisz hasło</button>
+  </form></div>`);
+
+  const titles = { discover: "Discover", feed: "Feed", messages: "Messages", view: "Mój profil", gallery: "Moja galeria", settings: "Ustawienia" };
+  q("#brand").textContent = APP_NAME;
+  document.title = APP_NAME;
+
+  const current = () => q(".screen.active")?.id || "home";
+  function header() {
+    document.body.classList.toggle("guest", !userId);
+    const id = current();
+    q("#section").textContent = !userId ? "Log in" : id === "home" ? "Edit profile" : titles[id] || "";
+    all(".top .ico").forEach(b => b.hidden = !userId);
+    q("#menu").hidden = true;
+  }
+  function go(tab) {
+    if (!userId) tab = "home";
+    if (typeof show === "function") show(tab);
+    else all(".screen").forEach(s => s.classList.toggle("active", s.id === tab));
+    header();
+  }
+  const watcher = new MutationObserver(header);
+  all(".screen").forEach(s => watcher.observe(s, { attributes: true, attributeFilter: ["class"] }));
+
+  async function showPreview() {
+    const box = q("#preview");
+    box.innerHTML = "";
+    const id = userId;
+    if (!id) return;
+    const { data: p, error } = await db.from("profiles").select("*").eq("id", id).maybeSingle();
+    if (error) return notify(error.message);
+    if (id !== userId) return;
+    if (!p) { box.innerHTML = '<p class="sub">Najpierw zapisz profil.</p>'; return; }
+    box.innerHTML = `<div class="grid"><article class="profile">
+      <div class="photo">${safe([...String(p.name || "?")][0])}</div>
+      <div class="info"><b>${safe(p.name || "Member")}${p.age ? ", " + safe(p.age) : ""}</b>
+        <p>${safe(p.city)}<br>${safe(p.bio)}</p></div>
+    </article></div>`;
+  }
+
+  const boxes = [["#active", "is_active"], ["#block", "block_new_chats"]];
+  async function loadSettings() {
+    boxes.forEach(([s]) => q(s).disabled = true);
+    const { data, error } = await db.from("profiles").select("*").eq("id", userId).maybeSingle();
+    if (error) return notify(error.message);
+    boxes.forEach(([s, col]) => {
+      if (!data || !(col in data)) return;
+      q(s).checked = data[col];
+      q(s).disabled = false;
+    });
+    if (!data) notify("Najpierw zapisz profil.");
+  }
+  boxes.forEach(([s, col]) => q(s).onchange = async e => {
+    const box = e.target;
+    box.disabled = true;
+    const { error } = await db.from("profiles").update({ [col]: box.checked }).eq("id", userId);
+    box.disabled = false;
+    if (error) { box.checked = !box.checked; notify(error.message); }
+  });
+
+  all("[data-go]").forEach(b => b.onclick = () => {
+    const tab = b.dataset.go;
+    if (tab === "messages") q("#back")?.click();
+    go(tab);
+    if (current() !== tab) return;
+    if (tab === "view") showPreview().catch(err => notify(err.message));
+    if (tab === "settings") loadSettings().catch(err => notify(err.message));
+    if (tab === "messages" && typeof load === "function") load().catch(console.error);
+  });
+  q("#brand").onclick = () => {
+    go("discover");
+    if (userId && typeof load === "function") load().catch(console.error);
+  };
+  q("#burger").onclick = () => q("#menu").hidden = !q("#menu").hidden;
+  document.addEventListener("click", e => {
+    if (!e.target.closest("#menu, #burger")) q("#menu").hidden = true;
+  });
+
+  q("#menuOut").onclick = async () => {
+    q("#menu").hidden = true;
+    const { error } = await db.auth.signOut({ scope: "local" });
+    if (error) return notify(error.message);
+    userId = null;
+    go("home");
+    if (q("#guest")) q("#guest").hidden = false;
+    if (q("#member")) q("#member").hidden = true;
+  };
+
+  if (q("#forgot")) q("#forgot").onclick = async () => {
+    const email = q("#email")?.value.trim();
+    if (!email) return notify("Wpisz e-mail w polu powyżej.");
+    const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo });
+    notify(error ? error.message : "Sprawdź pocztę, aby ustawić nowe hasło.");
+  };
+  q("#newPass").onsubmit = async e => {
+    e.preventDefault();
+    const { error } = await db.auth.updateUser({ password: q("#pass2").value });
+    if (error) return notify(error.message);
+    e.target.reset();
+    q("#recover").hidden = true;
+    notify("Hasło zmienione.");
+  };
+  if (fromRecovery) q("#recover").hidden = false;
+
+  function setTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    all(".theme").forEach(b => b.classList.toggle("on", b.dataset.themeId === theme));
+    try { localStorage.setItem("theme", theme); } catch {}
+  }
+  all(".theme").forEach(b => b.onclick = () => setTheme(b.dataset.themeId));
+  let saved = "";
+  try { saved = localStorage.getItem("theme") || ""; } catch {}
+  setTheme(saved);
+
+  db.auth.onAuthStateChange((event, session) => {
+    authSeen = true;
+    userId = session?.user?.id || null;
+    if (event === "PASSWORD_RECOVERY") q("#recover").hidden = false;
+    if (!userId) {
+      q("#preview").innerHTML = "";
+      q("#recover").hidden = true;
+    }
+    header();
+  });
+
+  try {
+    const { data, error } = await db.auth.getSession();
+    if (error) throw error;
+    if (!authSeen) userId = data.session?.user?.id || null;
+    header();
+    if (!authSeen && typeof start === "function") await start(data.session);
+  } catch (err) {
+    header();
+    notify(err.message);
+  }
+}
+
+const run = () => init().catch(console.error);
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", run);
+else run();
+})();
+</script>
 </body>
 </html>
