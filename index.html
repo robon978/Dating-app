@@ -375,27 +375,54 @@ $$("[data-go]").forEach(b => b.onclick = async () => {
   if (go === "notifications") await loadNotifications();
 });
 
-$$("[data-mode]").forEach(b => b.onclick = () => {
-  mode = b.dataset.mode;
-  const signup = mode === "signup";
-  $$("[data-mode]").forEach(x => x.classList.toggle("on", x === b));
-  $("#adultRow").hidden = !signup;
-  $("#adult").required = signup;
-  $("#password").autocomplete = signup ? "new-password" : "current-password";
-  $("#submit").textContent = signup ? "Create account" : "Log in";
+$$("[data-mode]").forEach(b => {
+  b.onclick = () => {
+    mode = b.dataset.mode;
+    const signup = mode === "signup";
+    $$("[data-mode]").forEach(x => x.classList.toggle("on", x === b));
+    $("#adultRow").hidden = !signup;
+    $("#adult").required = signup;
+    if (!signup) $("#adult").checked = false;
+    $("#password").autocomplete = signup ? "new-password" : "current-password";
+    $("#submit").textContent = signup ? "Create account" : "Log in";
+    $("#status").textContent = "";
+  };
 });
 
 $("#auth").onsubmit = async e => {
   e.preventDefault();
-  const creds = { email: $("#email").value.trim(), password: $("#password").value };
+  const email = $("#email").value.trim();
+  const password = $("#password").value;
+  const signup = mode === "signup";
+
+  if (signup && !$("#adult").checked) {
+    say("Potwierdź, że masz 18+ lat.");
+    return;
+  }
+
   $("#submit").disabled = true;
   try {
-    const data = check(mode === "signup"
-      ? await db.auth.signUp({ ...creds, options: { emailRedirectTo: location.origin + location.pathname } })
-      : await db.auth.signInWithPassword(creds));
-    if (!data.session) say("Check your email to confirm your account.");
-  } catch (err) { say(err.message); }
-  finally { $("#submit").disabled = false; }
+    const res = signup
+      ? await db.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: location.origin + location.pathname }
+        })
+      : await db.auth.signInWithPassword({ email, password });
+
+    if (res.error) {
+      say(res.error.message || "Błąd uwierzytelniania.");
+      return;
+    }
+
+    if (signup && !res.data?.session) {
+      say("Konto utworzone — sprawdź e-mail, aby potwierdzić rejestrację.");
+    }
+  } catch (err) {
+    say(err?.message || "Nie udało się połączyć z Supabase.");
+  } finally {
+    $("#submit").disabled = false;
+  }
 };
 $("#logout").onclick = async () => check(await db.auth.signOut());
 
@@ -561,7 +588,6 @@ async function onGridClick(e) {
 $("#grid").onclick = onGridClick;
 $("#searchGrid").onclick = onGridClick;
 
-// Wyszukiwarka (#search)
 let searchResults = [];
 function syncAgeRange() {
   let a = Number($("#ageMin").value), b = Number($("#ageMax").value);
@@ -603,7 +629,6 @@ $("#runSearch").onclick = async () => {
   await renderSearchGrid();
 };
 
-// Pełny profil (#profileView)
 async function openProfile(ownerId) {
   pvOwnerId = ownerId;
   const p = profileOf(ownerId) || check(await db.from("profiles").select("*").eq("id", ownerId).maybeSingle());
@@ -688,7 +713,6 @@ $("#pvGallery").onclick = e => {
   if (tile) openLightbox(tile.dataset.lbKind, tile.dataset.lbUrl);
 };
 
-// Moja galeria (Etap 2)
 async function loadMyAlbums() {
   const albums = check(await db.rpc("user_albums", { owner: uid }));
   const out = [];
@@ -750,7 +774,6 @@ $("#myAlbums").onclick = async e => {
   if (tile) openLightbox(tile.dataset.lbKind, tile.dataset.lbUrl);
 };
 
-// Feed (#feed)
 $$("#feedLayout button").forEach(b => b.onclick = () => {
   feedLayout = b.dataset.layout;
   $$("#feedLayout button").forEach(x => x.classList.toggle("on", x === b));
@@ -845,7 +868,6 @@ $("#feedList").onclick = async e => {
   await openProfile(mediaEl.dataset.owner);
 };
 
-// Znajomi i powiadomienia
 async function loadFriends() {
   friends = check(await db.from("friendships").select("*"));
   const ids = [...new Set(friends.flatMap(r => [r.from_id, r.to_id]).filter(x => x !== uid))];
@@ -879,4 +901,72 @@ async function refreshNotifBadge() {
   const { count } = await db.from("notifications").select("*", { count: "exact", head: true }).eq("user_id", uid).eq("read", false);
   const n = count || 0;
   $("#notifBadge").hidden = n <= 0;
-  $("#notifBadge").textContent = n > 99 ? "99+" :
+  $("#notifBadge").textContent = n > 99 ? "99+" : String(n);
+}
+async function loadNotifications() {
+  notifs = check(await db.from("notifications").select("*").eq("user_id", uid).order("id", { ascending: false }).limit(50));
+  const actorIds = [...new Set(notifs.map(n => n.actor_id))];
+  if (actorIds.length) {
+    const { data } = await db.from("profiles").select("*").in("id", actorIds);
+    for (const p of (data || [])) if (!people.some(x => x.id === p.id)) people.push(p);
+  }
+  const labels = { invite: "wysłał zaproszenie", accept: "zaakceptował zaproszenie", like: "polubił Twój profil", message: "wysłał wiadomość" };
+  $("#notifList").innerHTML = notifs.map(n => `
+    <div class="row" data-nid="${n.id}" data-actor="${n.actor_id}">
+      <div class="row-main"><b>${esc(nameOf(n.actor_id))}</b> ${labels[n.type] || esc(n.type)}<span>${new Date(n.created_at).toLocaleString()}</span></div>
+      ${n.read ? "" : "<em>Nowe</em>"}
+    </div>`).join("") || '<p class="sub">Brak powiadomień.</p>';
+  await refreshNotifBadge();
+}
+$("#notifList").onclick = async e => {
+  const row = e.target.closest("[data-nid]");
+  if (!row) return;
+  await db.from("notifications").update({ read: true }).eq("id", Number(row.dataset.nid));
+  await openProfile(row.dataset.actor);
+  await refreshNotifBadge();
+};
+$("#markAllRead").onclick = async () => {
+  await db.from("notifications").update({ read: true }).eq("user_id", uid).eq("read", false);
+  await loadNotifications();
+};
+
+function renderMessages() {
+  const latest = new Map(), first = new Map();
+  for (const m of msgs) {
+    if (!first.has(other(m))) first.set(other(m), m.sender_id);
+    latest.set(other(m), m);
+  }
+  const used = [...first.values()].filter(s => s === uid).length;
+  $("#count").textContent = `${Math.min(used, 3)} of 3 free new chats used`;
+  $("#list").innerHTML = [...latest].sort((a, b) => b[1].id - a[1].id).map(([id, m]) =>
+    `<button type="button" class="row" data-id="${id}"><div class="row-main"><b>${esc(nameOf(id))}</b>${m.sender_id !== uid ? " <em>Reply</em>" : ""}<span>${esc(m.body)}</span></div></button>`).join("") || '<p class="sub">No chats yet.</p>';
+  if (!peer) return;
+  $("#peerName").textContent = nameOf(peer);
+  $("#bubbles").innerHTML = msgs.filter(m => other(m) === peer).map(m =>
+    `<div class="bubble ${m.sender_id === uid ? "mine" : ""}">${esc(m.body)}</div>`).join("");
+}
+function openChat(id) { peer = id; $("#text").value = ""; $("#inbox").hidden = true; $("#thread").hidden = false; renderMessages(); }
+$("#list").onclick = e => { const row = e.target.closest(".row"); if (row) openChat(row.dataset.id); };
+$("#back").onclick = () => { peer = null; $("#thread").hidden = true; $("#inbox").hidden = false; };
+$("#peerName").onclick = () => { if (peer) openProfile(peer); };
+$("#send").onsubmit = async e => {
+  e.preventDefault();
+  const body = $("#text").value.trim(), button = e.target.querySelector("button");
+  if (!body || !peer) return;
+  button.disabled = true;
+  const { error } = await db.from("messages").insert({ sender_id: uid, recipient_id: peer, body });
+  button.disabled = false;
+  if (error) { say(error.message.includes("VIP_LIMIT") ? "You’ve used your 3 free chats." : error.message); return; }
+  $("#text").value = "";
+  await load();
+  $("main").scrollTop = $("main").scrollHeight;
+};
+
+function openLightbox(kind, url) {
+  $("#lbBody").innerHTML = kind === "video" ? `<video src="${esc(url)}" controls autoplay playsinline></video>` : `<img src="${esc(url)}" alt="">`;
+  $("#lightbox").hidden = false;
+}
+$("#lbClose").onclick = () => { $("#lightbox").hidden = true; $("#lbBody").innerHTML = ""; };
+</script>
+</body>
+</html>
