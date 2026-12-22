@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nearby — Dating</title>
+<style>
+:root{--bg:#141019;--card:#201a28;--line:#322a3d;--text:#f4eff7;--mute:#a397ae;--accent:#ff6f7d;--vip:#f2c66d;--mine:#59323f;--photo:#59395f;color-scheme:dark}
+html[data-theme="dark"]{--bg:#0d1015;--card:#161b22;--line:#2b3340;--text:#e6edf3;--mute:#8b949e;--accent:#58a6ff;--vip:#e3b341;--mine:#1f3a5f;--photo:#253449;color-scheme:dark}
+html[data-theme="light"]{--bg:#f6f4f9;--card:#ffffff;--line:#dfd8e8;--text:#1c1624;--mute:#665c73;--accent:#d94862;--vip:#9c6b00;--mine:#ffe3e9;--photo:#e8d8f0;color-scheme:light}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+.app{max-width:430px;height:100%;height:100dvh;margin:auto;background:var(--bg);display:flex;flex-direction:column;position:relative;border-inline:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:4px;padding:calc(10px + env(safe-area-inset-top)) 10px 10px;border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:20}
+.brand{font-weight:800;font-size:17px;margin-right:auto;letter-spacing:.2px}
+.icon-btn{position:relative;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:var(--mute)}
+.icon-btn.on,.icon-btn:hover{background:var(--card);color:var(--text)}
+.ring{width:18px;height:18px;border-radius:50%;border:2px dashed currentColor}
+.badge{position:absolute;top:2px;right:2px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--accent);color:#19060a;font-size:10px;font-weight:800;display:grid;place-items:center}
+.av-btn{width:34px;height:34px;border-radius:50%;overflow:hidden;border:1px solid var(--line);background:var(--photo);display:grid;place-items:center;font-weight:700;font-size:13px;flex:0 0 auto}
+.av-btn img{width:100%;height:100%;object-fit:cover}
+.menu{position:fixed;top:calc(56px + env(safe-area-inset-top));right:max(10px,calc(50% - 205px));width:210px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px;z-index:40;box-shadow:0 12px 30px rgba(0,0,0,.35)}
+.menu button{display:block;width:100%;text-align:left;padding:10px 12px;border-radius:10px;font-weight:600}
+.menu button:hover{background:var(--line)}
+.menu .danger{color:var(--accent)}
+main{flex:1;overflow-y:auto;padding:16px 16px 24px}
+.screen{display:none}.screen.active{display:block}
+[hidden]{display:none!important}
+h1{font-size:26px;margin-bottom:12px}
+h2{font-size:18px;margin:14px 0 8px}
+.sub{color:var(--mute);margin-bottom:14px;font-size:14px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input:not([type=checkbox]):not([type=range]),select,textarea{width:100%;padding:11px 13px;background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:10px}
+.btn{width:100%;padding:12px;border-radius:12px;background:var(--accent);color:#1d070c;font-weight:700}
+.btn.sec{background:var(--card);color:var(--text);border:1px solid var(--line)}
+.btn.sm{width:auto;padding:8px 11px;font-size:13px;border-radius:10px}
+.alt{width:100%;padding:10px;color:var(--mute);margin-top:6px}
+.switch{display:grid;grid-template-columns:1fr 1fr;background:var(--card);border-radius:12px;padding:4px;margin-bottom:14px;border:1px solid var(--line)}
+.switch button{padding:9px;border-radius:9px;color:var(--mute);font-weight:600}
+.switch button.on{background:var(--line);color:var(--text)}
+.check{display:flex;align-items:center;gap:8px;color:var(--mute);margin:6px 0 12px;font-size:14px}
+.checks{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 12px}
+.filters{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.filters select,.filters input{flex:1;min-width:120px;margin-bottom:0}
+.range-box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.range-pair{display:flex;gap:8px;margin-top:6px}
+.range-pair input[type=range]{flex:1;accent-color:var(--accent)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.profile{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;min-width:0;overflow-wrap:anywhere}
+.photo{aspect-ratio:4/3;display:grid;place-items:center;font-size:40px;font-weight:800;background:var(--photo);cursor:pointer;overflow:hidden}
+.photo img{width:100%;height:100%;object-fit:cover}
+.info{padding:10px}
+.title-click{font-weight:700;cursor:pointer;display:inline-block;margin-bottom:2px}
+.info p{color:var(--mute);font-size:13px;margin-bottom:8px}
+.actions{display:flex;gap:5px;flex-wrap:wrap}
+.actions button{flex:1;min-width:58px;padding:7px 6px;border-radius:9px;background:var(--line);font-weight:600;font-size:12px}
+.vip{border:1px solid var(--vip);border-radius:14px;padding:12px;margin-bottom:12px;color:var(--vip);font-size:13px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:12px 0;border-bottom:1px solid var(--line)}
+.row-main{min-width:0;flex:1;cursor:pointer}
+.row-main span{display:block;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.row em{color:var(--accent);font-style:normal;font-size:12px;font-weight:700}
+.bubble{width:fit-content;max-width:85%;padding:9px 13px;border-radius:15px;background:var(--card);border:1px solid var(--line);margin-bottom:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.bubble.mine{margin-left:auto;background:var(--mine);border-color:transparent}
+#send{display:flex;gap:8px;position:sticky;bottom:-24px;background:var(--bg);padding:10px 0}
+#send input{margin:0}
+#send .btn{width:auto}
+#status{text-align:center;color:var(--vip);padding:0 16px;font-size:13px}
+#status:not(:empty){padding:8px 16px}
+.pv-hero{width:100%;aspect-ratio:4/3;border-radius:16px;overflow:hidden;background:var(--photo);display:grid;place-items:center;font-size:64px;font-weight:800;margin-bottom:12px;border:1px solid var(--line)}
+.pv-hero img{width:100%;height:100%;object-fit:cover}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px}
+.album-media{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.m-tile{position:relative;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:var(--line);cursor:pointer}
+.m-tile img,.m-tile video{width:100%;height:100%;object-fit:cover;display:block}
+.m-tag{position:absolute;bottom:4px;right:4px;background:rgba(0,0,0,.65);color:#fff;font-size:10px;padding:2px 5px;border-radius:6px}
+.lock-box{display:flex;align-items:center;justify-content:space-between;padding:12px;border-radius:12px;background:var(--line);color:var(--mute);margin-bottom:8px}
+.feed-toolbar{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.pills{display:flex;gap:6px;flex-wrap:wrap}
+.pill{padding:7px 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--mute);font-size:13px;font-weight:600}
+.pill.on{background:var(--accent);color:#1d070c;border-color:var(--accent)}
+#feedList.stream{display:flex;flex-direction:column;gap:14px}
+#feedList.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.feed-item{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+#feedList.tiles .feed-item{border-radius:8px}
+.feed-head{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;font-size:13px}
+#feedList.tiles .feed-head,#feedList.tiles .feed-cap{display:none}
+.feed-media{position:relative;aspect-ratio:4/3;background:#000;overflow:hidden;cursor:pointer;touch-action:pan-y}
+#feedList.tiles .feed-media{aspect-ratio:1/1}
+.feed-media img,.feed-media video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.gif-badge{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.7);color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:6px}
+.feed-cap{padding:8px 10px;color:var(--mute);font-size:13px}
+.lightbox{position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:60;display:grid;place-items:center;padding:16px}
+.lightbox img,.lightbox video{max-width:100%;max-height:85vh;border-radius:12px}
+.lightbox .close{position:fixed;top:16px;right:16px;background:var(--card);color:var(--text);padding:10px 14px;border-radius:10px;font-weight:700}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <button type="button" class="brand" id="brand" data-go="discover">Nearby</button>
+    <button type="button" class="icon-btn" data-go="search" aria-label="Szukaj" title="Szukaj">🔍</button>
+    <button type="button" class="icon-btn" data-go="feed" aria-label="Feed" title="Feed"><span class="ring"></span></button>
+    <button type="button" class="icon-btn" data-go="messages" aria-label="Messages" title="Wiadomości">💬</button>
+    <button type="button" class="icon-btn" data-go="notifications" aria-label="Powiadomienia" title="Powiadomienia">🔔<span class="badge" id="notifBadge" hidden>0</span></button>
+    <button type="button" class="av-btn" data-go="home" id="avatar" aria-label="Mój profil">?</button>
+    <button type="button" class="icon-btn" id="burger" aria-label="Menu" title="Menu">☰</button>
+  </header>
+
+  <div class="menu" id="menu" hidden>
+    <button type="button" data-action="my-profile">Wyświetl profil</button>
+    <button type="button" data-go="gallery">Moja galeria</button>
+    <button type="button" data-go="friends">Znajomi</button>
+    <button type="button" data-go="settings">Ustawienia</button>
+    <button type="button" class="danger" id="menuLogout">Wyloguj</button>
+  </div>
+
+  <main>
+    <section class="screen active" id="home">
+      <div id="guest">
+        <h1>Meet someone nearby</h1>
+        <p class="sub">No ads. Just people and conversations.</p>
+        <div class="switch">
+          <button type="button" class="on" data-mode="login">Log in</button>
+          <button type="button" data-mode="signup">Sign up</button>
+        </div>
+        <form id="auth">
+          <input id="email" type="email" placeholder="Email" autocomplete="email" required>
+          <input id="password" type="password" placeholder="Password" autocomplete="current-password" minlength="8" required>
+          <label class="check" id="adultRow" hidden><input type="checkbox" id="adult"> I am 18 or older</label>
+          <button class="btn" id="submit">Log in</button>
+        </form>
+      </div>
+      <div id="member" hidden>
+        <h1>Your profile</h1>
+        <form id="profile">
+          <input name="name" placeholder="First name" maxlength="40" required>
+          <input name="age" type="number" placeholder="Age" min="18" max="100" required>
+          <select name="gender" id="genderSelect" required>
+            <option value="">Wybierz płeć</option>
+            <option value="f">Kobieta</option>
+            <option value="m">Mężczyzna</option>
+          </select>
+          <input name="city" placeholder="City" maxlength="60" required>
+          <textarea name="bio" placeholder="About you" maxlength="300" rows="3"></textarea>
+          <div class="filters">
+            <input name="lat" type="number" step="0.01" min="-90" max="90" placeholder="Szer. geogr. (opcj.)">
+            <input name="lng" type="number" step="0.01" min="-180" max="180" placeholder="Dł. geogr. (opcj.)">
+          </div>
+          <button class="btn" style="margin-top:8px">Save profile</button>
+        </form>
+        <button type="button" class="alt" id="logout">Log out</button>
+      </div>
+    </section>
+
+    <section class="screen" id="discover">
+      <h1>Discover</h1>
+      <div class="filters">
+        <select id="city" aria-label="City"></select>
+        <select id="age" aria-label="Age">
+          <option value="18-100">All ages</option>
+          <option value="18-24">18–24</option>
+          <option value="25-30">25–30</option>
+          <option value="31-100">31+</option>
+        </select>
+      </div>
+      <div class="grid" id="grid"></div>
+    </section>
+
+    <section class="screen" id="search">
+      <h1>Szukaj</h1>
+      <input id="sCity" placeholder="Nazwa miejscowości">
+      <div class="range-box">
+        <div>Wiek: <b id="ageRangeLabel">18–100</b></div>
+        <div class="range-pair">
+          <input type="range" id="ageMin" min="18" max="100" value="18">
+          <input type="range" id="ageMax" min="18" max="100" value="100">
+        </div>
+      </div>
+      <select id="sDist" aria-label="Odległość">
+        <option value="0">Na miejscu</option>
+        <option value="5">5 km</option>
+        <option value="10">10 km</option>
+        <option value="20">20 km</option>
+        <option value="50">50 km</option>
+        <option value="100">100 km</option>
+        <option value="-1">Cała Polska</option>
+        <option value="999999" selected>Cały świat</option>
+      </select>
+      <div class="checks">
+        <label class="check"><input type="checkbox" id="seekF" checked> Szukam kobiet</label>
+        <label class="check"><input type="checkbox" id="seekM" checked> Szukam mężczyzn</label>
+      </div>
+      <button type="button" class="btn" id="runSearch" style="margin-bottom:12px">Szukaj</button>
+      <div class="grid" id="searchGrid"></div>
+    </section>
+
+    <section class="screen" id="feed">
+      <h1>Feed</h1>
+      <div class="feed-toolbar">
+        <div class="switch" id="feedLayout">
+          <button type="button" class="on" data-layout="stream">Ciągiem</button>
+          <button type="button" data-layout="tiles">Kafelki</button>
+        </div>
+        <div class="pills" id="feedKind">
+          <button type="button" class="pill on" data-kind="">Wszystkie</button>
+          <button type="button" class="pill" data-kind="image">Zdjęcia</button>
+          <button type="button" class="pill" data-kind="video">Video</button>
+        </div>
+      </div>
+      <div id="feedList" class="stream"></div>
+      <button type="button" class="btn sec" id="feedMore" style="margin-top:12px" hidden>Załaduj więcej</button>
+    </section>
+
+    <section class="screen" id="profileView">
+      <button type="button" class="btn sec sm" id="pvBack" style="margin-bottom:10px">← Wróć</button>
+      <div class="pv-hero" id="pvHero"></div>
+      <h1 id="pvTitle"></h1>
+      <p class="sub" id="pvMeta"></p>
+      <div class="actions" id="pvActions" style="margin-bottom:12px"></div>
+      <div class="switch" id="pvTabs">
+        <button type="button" class="on" data-pvtab="info">Profil</button>
+        <button type="button" data-pvtab="gallery">Galeria</button>
+      </div>
+      <div id="pvInfo" class="card"></div>
+      <div id="pvGallery" hidden></div>
+    </section>
+
+    <section class="screen" id="gallery">
+      <h1>Moja galeria</h1>
+      <form id="albumForm" class="card">
+        <input name="name" placeholder="Nazwa albumu" maxlength="60" required>
+        <label class="check"><input type="checkbox" name="is_public" checked> Album publiczny (widoczny w Feedzie)</label>
+        <button class="btn sm">Utwórz album</button>
+      </form>
+      <div id="myAlbums"></div>
+    </section>
+
+    <section class="screen" id="friends">
+      <h1>Znajomi</h1>
+      <h2>Zaproszenia przychodzące</h2>
+      <div id="reqIn"></div>
+      <h2>Zaproszenia wysłane</h2>
+      <div id="reqOut"></div>
+      <h2>Lista znajomych</h2>
+      <div id="friendsList"></div>
+    </section>
+
+    <section class="screen" id="notifications">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <h1 style="margin:0">Powiadomienia</h1>
+        <button type="button" class="btn sec sm" id="markAllRead">Przeczytaj wszystkie</button>
+      </div>
+      <div id="notifList"></div>
+    </section>
+
+    <section class="screen" id="messages">
+      <div id="inbox">
+        <h1>Messages</h1>
+        <p class="sub" id="count"></p>
+        <div class="vip">🔒 VIP: more than 3 new chats. Coming soon.</div>
+        <div id="list"></div>
+      </div>
+      <div id="thread" hidden>
+        <button type="button" class="alt" id="back">Back to inbox</button>
+        <h1 id="peerName" class="title-click"></h1>
+        <div id="bubbles"></div>
+        <form id="send">
+          <input id="text" placeholder="Message" maxlength="2000" autocomplete="off" required>
+          <button class="btn">Send</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="screen" id="settings">
+      <h1>Ustawienia</h1>
+      <div class="card">
+        <h2>Motyw aplikacji</h2>
+        <div class="pills" id="themePills">
+          <button type="button" class="pill" data-theme="default">Oryginalny</button>
+          <button type="button" class="pill" data-theme="dark">Ciemny</button>
+          <button type="button" class="pill" data-theme="light">Biały</button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <p id="status" role="status"></p>
+</div>
+
+<div class="lightbox" id="lightbox" hidden>
+  <button type="button" class="close" id="lbClose">Zamknij</button>
+  <div id="lbBody"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script>
+const db = window.supabase.createClient(
+  "https://rkikkoaxnzuhykqaosyo.supabase.co",
+  "sb_publishable__pIZbbgSmYR--r8CqO42bg_pm2naq5p"
+);
+const $ = s => document.querySelector(s), $$ = s => document.querySelectorAll(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const BUCKET = "media", MAX_BYTES = 50 * 1024 * 1024;
+
+let uid = null, me = null, mode = "login", hasProfile = false, peer = null, channel = null;
+let people = [], msgs = [], likes = [], friends = [], notifs = [], timer;
+let prevScreen = "discover", pvOwnerId = null, pvOpenAlbumId = null, pvOpenMediaId = null;
+let feedLayout = "stream", feedKind = "", feedCursor = null, feedRows = [], feedExhausted = false;
+const urlCache = new Map();
+
+function applyTheme(t) {
+  const val = ["default", "dark", "light"].includes(t) ? t : "default";
+  if (val === "default") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.dataset.theme = val;
+  localStorage.setItem("nearby_theme", val);
+  $$("#themePills .pill").forEach(b => b.classList.toggle("on", b.dataset.theme === val));
+}
+applyTheme(localStorage.getItem("nearby_theme") || "default");
+$$("#themePills .pill").forEach(b => b.onclick = () => applyTheme(b.dataset.theme));
+
+function say(text) {
+  $("#status").textContent = text;
+  clearTimeout(timer);
+  timer = setTimeout(() => $("#status").textContent = "", 5000);
+}
+function check({ data, error }) {
+  if (error) { say(error.message); throw error; }
+  return data;
+}
+const profileOf = id => id === uid ? me : people.find(p => p.id === id);
+const nameOf = id => profileOf(id)?.name || "Member";
+const other = m => m.sender_id === uid ? m.recipient_id : m.sender_id;
+
+async function signedUrl(path) {
+  if (!path) return null;
+  const hit = urlCache.get(path);
+  if (hit && hit.exp > Date.now()) return hit.url;
+  const { data, error } = await db.storage.from(BUCKET).createSignedUrl(path, 600);
+  if (error || !data?.signedUrl) return null;
+  urlCache.set(path, { url: data.signedUrl, exp: Date.now() + 540_000 });
+  return data.signedUrl;
+}
+
+function show(tab, { keepPrev = true } = {}) {
+  $("#menu").hidden = true;
+  if (tab !== "home" && tab !== "settings" && !hasProfile) {
+    say(uid ? "Save your profile first." : "Log in first.");
+    tab = "home";
+  }
+  const cur = $(".screen.active")?.id;
+  if (keepPrev && cur && cur !== tab && cur !== "profileView") prevScreen = cur;
+  $$(".screen").forEach(s => s.classList.toggle("active", s.id === tab));
+  $$(".bar .icon-btn[data-go]").forEach(b => b.classList.toggle("on", b.dataset.go === tab));
+  $("main").scrollTop = 0;
+}
+
+$("#burger").onclick = () => { $("#menu").hidden = !$("#menu").hidden; };
+document.addEventListener("click", e => {
+  if (!e.target.closest("#menu") && !e.target.closest("#burger")) $("#menu").hidden = true;
+});
+$("[data-action='my-profile']").onclick = () => openProfile(uid);
+$("#menuLogout").onclick = async () => check(await db.auth.signOut());
+
+$$("[data-go]").forEach(b => b.onclick = async () => {
+  const go = b.dataset.go;
+  show(go);
+  if (!hasProfile && go !== "settings") return;
+  if (go === "discover" || go === "messages") await load();
+  if (go === "feed") await loadFeed(true);
+  if (go === "gallery") await loadMyAlbums();
+  if (go === "friends") await loadFriends();
+  if (go === "notifications") await loadNotifications();
+});
+
+$$("[data-mode]").forEach(b => b.onclick = () => {
+  mode = b.dataset.mode;
+  const signup = mode === "signup";
+  $$("[data-mode]").forEach(x => x.classList.toggle("on", x === b));
+  $("#adultRow").hidden = !signup;
+  $("#adult").required = signup;
+  $("#password").autocomplete = signup ? "new-password" : "current-password";
+  $("#submit").textContent = signup ? "Create account" : "Log in";
+});
+
+$("#auth").onsubmit = async e => {
+  e.preventDefault();
+  const creds = { email: $("#email").value.trim(), password: $("#password").value };
+  $("#submit").disabled = true;
+  try {
+    const data = check(mode === "signup"
+      ? await db.auth.signUp({ ...creds, options: { emailRedirectTo: location.origin + location.pathname } })
+      : await db.auth.signInWithPassword(creds));
+    if (!data.session) say("Check your email to confirm your account.");
+  } catch (err) { say(err.message); }
+  finally { $("#submit").disabled = false; }
+};
+$("#logout").onclick = async () => check(await db.auth.signOut());
+
+async function renderHeaderAvatar() {
+  const el = $("#avatar");
+  if (!me) { el.innerHTML = "?"; return; }
+  const url = await signedUrl(me.avatar_path);
+  el.innerHTML = url ? `<img src="${esc(url)}" alt="">` : esc([...(me.name || "?")][0]);
+}
+
+async function start(session) {
+  const id = session?.user.id || null;
+  if (id === uid) return;
+  uid = id; me = null; hasProfile = false; peer = null;
+  people = []; msgs = []; likes = []; friends = []; notifs = [];
+  urlCache.clear();
+  if (channel) { db.removeChannel(channel); channel = null; }
+  $("#profile").reset(); $("#auth").reset();
+  $("#genderSelect").disabled = false;
+  $("#grid").innerHTML = $("#list").innerHTML = $("#bubbles").innerHTML = $("#feedList").innerHTML = "";
+  $("#thread").hidden = true; $("#inbox").hidden = false;
+  $("#guest").hidden = !!uid; $("#member").hidden = !uid;
+  $("#notifBadge").hidden = true;
+  renderHeaderAvatar();
+  show("home");
+  if (!uid) return;
+  const mine = check(await db.from("profiles").select("*").eq("id", id).maybeSingle());
+  if (id !== uid) return;
+  if (mine) {
+    me = mine;
+    for (const k of ["name", "age", "city", "bio"]) $("#profile").elements[k].value = mine[k] ?? "";
+    if (mine.gender) {
+      $("#genderSelect").value = mine.gender;
+      $("#genderSelect").disabled = true;
+    }
+    hasProfile = true;
+    await renderHeaderAvatar();
+    await load();
+    await refreshNotifBadge();
+    show("discover");
+  }
+  channel = db.channel("rt-" + id)
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, () => load().catch(console.error))
+    .on("postgres_changes", { event: "*", schema: "public", table: "friendships" }, () => loadFriends().catch(console.error))
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications" }, () => refreshNotifBadge().catch(console.error))
+    .subscribe();
+}
+db.auth.onAuthStateChange((_ev, session) => {
+  setTimeout(() => start(session).catch(err => say(err.message)), 0);
+});
+
+$("#profile").onsubmit = async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  const gender = $("#genderSelect").value || me?.gender || null;
+  if (!gender) { say("Wybierz płeć."); return; }
+  const payload = { id: uid, name: f.name.trim(), age: Number(f.age), gender, city: f.city.trim(), bio: f.bio.trim(), is_active: true };
+  me = check(await db.from("profiles").upsert(payload).select("*").single());
+  $("#genderSelect").disabled = true;
+  if (f.lat !== "" && f.lng !== "") {
+    await db.from("locations").upsert({ user_id: uid, lat: Number(f.lat), lng: Number(f.lng) });
+  }
+  hasProfile = true;
+  say("Profile saved.");
+  await renderHeaderAvatar();
+  await load();
+};
+
+function friendState(targetId) {
+  const rel = friends.find(r => (r.from_id === uid && r.to_id === targetId) || (r.from_id === targetId && r.to_id === uid));
+  if (!rel) return { label: "Zaproś", action: "invite", disabled: false };
+  if (rel.status === "accepted") return { label: "Znajomi", action: "none", disabled: true };
+  if (rel.from_id === uid) return { label: "Wysłano", action: "none", disabled: true };
+  return { label: "Odpowiedz", action: "accept", disabled: false };
+}
+
+async function handleFriendAction(targetId, action) {
+  if (action === "invite") {
+    const { error } = await db.from("friendships").insert({ from_id: uid, to_id: targetId });
+    if (error && error.code !== "23505") { say(error.message); return; }
+    say("Zaproszenie wysłane.");
+  } else if (action === "accept") {
+    check(await db.from("friendships").update({ status: "accepted" }).eq("from_id", targetId).eq("to_id", uid));
+    say("Zaakceptowano zaproszenie.");
+  }
+  await loadFriends();
+  renderGrid();
+  renderSearchGrid();
+  if (pvOwnerId === targetId) await openProfile(targetId);
+}
+
+async function load() {
+  const id = uid;
+  if (!id || !hasProfile) return;
+  const [p, l, m, f] = await Promise.all([
+    db.from("profiles").select("*").neq("id", id).eq("is_active", true).limit(200),
+    db.from("likes").select("*"),
+    db.from("messages").select("*").order("id", { ascending: false }).limit(1000),
+    db.from("friendships").select("*")
+  ]);
+  if (id !== uid) return;
+  people = check(p); likes = check(l); msgs = check(m).reverse(); friends = check(f);
+  const missing = [...new Set(msgs.map(other))].filter(x => x !== id && !people.some(q => q.id === x));
+  if (missing.length) {
+    const extra = check(await db.from("profiles").select("*").in("id", missing));
+    if (id !== uid) return;
+    people.push(...extra);
+  }
+  const city = $("#city").value;
+  $("#city").innerHTML = '<option value="">All cities</option>' +
+    [...new Set(people.map(q => q.city).filter(Boolean))].sort().map(c => `<option>${esc(c)}</option>`).join("");
+  $("#city").value = city;
+  if ($("#city").selectedIndex < 0) $("#city").value = "";
+  await renderGrid();
+  renderMessages();
+}
+
+function profileCardHtml(p) {
+  const liked = likes.some(l => l.from_id === uid && l.to_id === p.id);
+  const match = liked && likes.some(l => l.from_id === p.id && l.to_id === uid);
+  const fs = friendState(p.id);
+  const avUrl = p.avatar_path ? urlCache.get(p.avatar_path)?.url : null;
+  return `<article class="profile" data-uid="${p.id}">
+    <div class="photo" data-open="${p.id}">${avUrl ? `<img src="${esc(avUrl)}" alt="">` : esc([...(p.name || "?")][0])}</div>
+    <div class="info">
+      <div class="title-click" data-open="${p.id}">${esc(p.name)}, ${p.age}</div>
+      <p>${esc(p.city)}${match ? " · Match" : ""}<br>${esc(p.bio)}</p>
+      <div class="actions">
+        <button type="button" data-like="${p.id}" ${liked ? "disabled" : ""}>${liked ? "Liked" : "Like"}</button>
+        <button type="button" data-chat="${p.id}">Chat</button>
+        <button type="button" data-friend="${p.id}" data-faction="${fs.action}" ${fs.disabled ? "disabled" : ""}>${fs.label}</button>
+      </div>
+    </div>
+  </article>`;
+}
+
+async function hydrateAvatars(list) {
+  await Promise.all(list.filter(p => p.avatar_path).map(p => signedUrl(p.avatar_path)));
+}
+
+async function renderGrid() {
+  const city = $("#city").value, [min, max] = $("#age").value.split("-").map(Number);
+  const found = people.filter(p => (!city || p.city === city) && p.age >= min && p.age <= max);
+  await hydrateAvatars(found);
+  $("#grid").innerHTML = found.map(profileCardHtml).join("") || '<p class="sub">No profiles found.</p>';
+}
+$("#city").onchange = $("#age").onchange = () => renderGrid().catch(console.error);
+
+async function onGridClick(e) {
+  const openEl = e.target.closest("[data-open]");
+  if (openEl && !e.target.closest("button")) { await openProfile(openEl.dataset.open); return; }
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  if (btn.dataset.chat) { openChat(btn.dataset.chat); show("messages"); return; }
+  if (btn.dataset.friend) { await handleFriendAction(btn.dataset.friend, btn.dataset.faction); return; }
+  if (btn.dataset.like) {
+    btn.disabled = true;
+    const { error } = await db.from("likes").insert({ from_id: uid, to_id: btn.dataset.like });
+    if (error && error.code !== "23505") { btn.disabled = false; say(error.message); return; }
+    await load();
+  }
+}
+$("#grid").onclick = onGridClick;
+$("#searchGrid").onclick = onGridClick;
+
+// Wyszukiwarka (#search)
+let searchResults = [];
+function syncAgeRange() {
+  let a = Number($("#ageMin").value), b = Number($("#ageMax").value);
+  if (a > b) { [a, b] = [b, a]; $("#ageMin").value = a; $("#ageMax").value = b; }
+  $("#ageRangeLabel").textContent = `${a}–${b}`;
+}
+$("#ageMin").oninput = $("#ageMax").oninput = syncAgeRange;
+
+async function renderSearchGrid() {
+  const cityQ = $("#sCity").value.trim().toLowerCase();
+  const minA = Number($("#ageMin").value), maxA = Number($("#ageMax").value);
+  const seekF = $("#seekF").checked, seekM = $("#seekM").checked;
+  const filtered = searchResults.filter(p => {
+    if (p.age < minA || p.age > maxA) return false;
+    if (cityQ && !String(p.city || "").toLowerCase().includes(cityQ)) return false;
+    if ((seekF || seekM) && p.gender) {
+      if (p.gender === "f" && !seekF) return false;
+      if (p.gender === "m" && !seekM) return false;
+    }
+    return true;
+  });
+  await hydrateAvatars(filtered);
+  $("#searchGrid").innerHTML = filtered.map(profileCardHtml).join("") || '<p class="sub">Brak wyników.</p>';
+}
+
+$("#runSearch").onclick = async () => {
+  const km = Number($("#sDist").value);
+  let rows = [];
+  if (km < 999999) {
+    const { data, error } = await db.rpc("nearby", { km });
+    if (!error && Array.isArray(data)) rows = data;
+  }
+  if (!rows.length) {
+    const { data } = await db.from("profiles").select("*").neq("id", uid).eq("is_active", true).limit(200);
+    rows = data || [];
+  }
+  for (const r of rows) if (!people.some(x => x.id === r.id)) people.push(r);
+  searchResults = rows;
+  await renderSearchGrid();
+};
+
+// Pełny profil (#profileView)
+async function openProfile(ownerId) {
+  pvOwnerId = ownerId;
+  const p = profileOf(ownerId) || check(await db.from("profiles").select("*").eq("id", ownerId).maybeSingle());
+  if (!p) { say("Profil nie istnieje."); return; }
+  const avUrl = await signedUrl(p.avatar_path);
+  $("#pvHero").innerHTML = avUrl ? `<img src="${esc(avUrl)}" alt="">` : esc([...(p.name || "?")][0]);
+  $("#pvTitle").textContent = `${p.name}, ${p.age}`;
+  $("#pvMeta").textContent = `${p.city || ""} · ${p.gender === "f" ? "Kobieta" : p.gender === "m" ? "Mężczyzna" : ""}`;
+  if (ownerId === uid) {
+    $("#pvActions").innerHTML = `<button type="button" class="btn sm" id="pvEdit">Edytuj profil</button>`;
+    $("#pvEdit").onclick = () => show("home");
+  } else {
+    const liked = likes.some(l => l.from_id === uid && l.to_id === ownerId);
+    const fs = friendState(ownerId);
+    $("#pvActions").innerHTML = `
+      <button type="button" class="btn sm" id="pvLike" ${liked ? "disabled" : ""}>${liked ? "Liked" : "Like"}</button>
+      <button type="button" class="btn sec sm" id="pvChat">Chat</button>
+      <button type="button" class="btn sec sm" id="pvFriend" data-faction="${fs.action}" ${fs.disabled ? "disabled" : ""}>${fs.label}</button>`;
+    $("#pvLike").onclick = async () => {
+      await db.from("likes").insert({ from_id: uid, to_id: ownerId });
+      await load(); await openProfile(ownerId);
+    };
+    $("#pvChat").onclick = () => { openChat(ownerId); show("messages"); };
+    $("#pvFriend").onclick = () => handleFriendAction(ownerId, fs.action);
+  }
+  $("#pvInfo").innerHTML = `<p>${esc(p.bio || "Brak opisu.")}</p>`;
+  setPvTab(pvOpenAlbumId ? "gallery" : "info");
+  await renderProfileGallery(ownerId);
+  show("profileView");
+}
+
+function setPvTab(tab) {
+  $$("#pvTabs button").forEach(b => b.classList.toggle("on", b.dataset.pvtab === tab));
+  $("#pvInfo").hidden = tab !== "info";
+  $("#pvGallery").hidden = tab !== "gallery";
+}
+$$("#pvTabs button").forEach(b => b.onclick = () => setPvTab(b.dataset.pvtab));
+$("#pvBack").onclick = () => { pvOpenAlbumId = null; pvOpenMediaId = null; show(prevScreen || "discover"); };
+
+async function renderProfileGallery(ownerId) {
+  const albums = check(await db.rpc("user_albums", { owner: ownerId }));
+  const box = $("#pvGallery");
+  if (!albums.length) { box.innerHTML = '<p class="sub">Brak albumów.</p>'; return; }
+  const parts = [];
+  for (const a of albums) {
+    if (!a.is_public && ownerId !== uid) {
+      parts.push(`<div class="lock-box"><span>🔒 ${esc(a.name)}</span><span>${a.files} plików · Prywatny</span></div>`);
+      continue;
+    }
+    const { data: media } = await db.from("media").select("*").eq("album_id", a.id).order("id", { ascending: false });
+    const tiles = [];
+    for (const m of (media || [])) {
+      const u = await signedUrl(m.path);
+      if (!u) continue;
+      tiles.push(`<div class="m-tile" data-lb-kind="${m.kind}" data-lb-url="${esc(u)}">
+        ${m.kind === "video" ? `<video src="${esc(u)}" muted preload="metadata"></video><span class="m-tag">VID</span>` : `<img src="${esc(u)}" alt="">`}
+      </div>`);
+    }
+    const openCls = pvOpenAlbumId === a.id ? "" : "hidden";
+    parts.push(`<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" data-toggle-alb="${a.id}">
+        <b>${a.is_public ? "🌐" : "🔒"} ${esc(a.name)}</b>
+        <span class="sub" style="margin:0">${a.files}</span>
+      </div>
+      <div class="album-media ${openCls}" id="alb-${a.id}">${tiles.join("") || '<p class="sub">Pusto.</p>'}</div>
+    </div>`);
+  }
+  box.innerHTML = parts.join("");
+  if (pvOpenMediaId) {
+    const { data: target } = await db.from("media").select("*").eq("id", pvOpenMediaId).maybeSingle();
+    if (target) {
+      const u = await signedUrl(target.path);
+      if (u) openLightbox(target.kind, u);
+    }
+    pvOpenMediaId = null;
+  }
+}
+$("#pvGallery").onclick = e => {
+  const t = e.target.closest("[data-toggle-alb]");
+  if (t) { const el = $(`#alb-${t.dataset.toggleAlb}`); if (el) el.hidden = !el.hidden; return; }
+  const tile = e.target.closest("[data-lb-url]");
+  if (tile) openLightbox(tile.dataset.lbKind, tile.dataset.lbUrl);
+};
+
+// Moja galeria (Etap 2)
+async function loadMyAlbums() {
+  const albums = check(await db.rpc("user_albums", { owner: uid }));
+  const out = [];
+  for (const a of albums) {
+    const { data: media } = await db.from("media").select("*").eq("album_id", a.id).order("id", { ascending: false });
+    const tiles = [];
+    for (const m of (media || [])) {
+      const u = await signedUrl(m.path);
+      if (!u) continue;
+      tiles.push(`<div class="m-tile" data-lb-kind="${m.kind}" data-lb-url="${esc(u)}">
+        ${m.kind === "video" ? `<video src="${esc(u)}" muted preload="metadata"></video>` : `<img src="${esc(u)}" alt="">`}
+        <button type="button" class="m-tag" data-del-media="${m.id}" data-path="${esc(m.path)}">✕</button>
+      </div>`);
+    }
+    out.push(`<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+        <b>${a.is_public ? "🌐" : "🔒"} ${esc(a.name)}</b>
+        <button type="button" class="btn sec sm" data-vis="${a.id}" data-pub="${!a.is_public}">${a.is_public ? "Ustaw prywatny" : "Ustaw publiczny"}</button>
+      </div>
+      <input type="file" accept="image/*,video/*" data-upload="${a.id}" style="margin-bottom:8px">
+      <div class="album-media">${tiles.join("")}</div>
+    </div>`);
+  }
+  $("#myAlbums").innerHTML = out.join("") || '<p class="sub">Brak albumów.</p>';
+}
+$("#albumForm").onsubmit = async e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  check(await db.from("albums").insert({ owner_id: uid, name: String(f.get("name")).trim(), is_public: !!f.get("is_public") }));
+  e.target.reset();
+  await loadMyAlbums();
+};
+$("#myAlbums").onchange = async e => {
+  const inp = e.target.closest("[data-upload]");
+  if (!inp || !inp.files?.[0]) return;
+  const file = inp.files[0];
+  if (file.size > MAX_BYTES) { say("Max 50 MB."); return; }
+  const kind = file.type.startsWith("video/") ? "video" : "image";
+  const path = `${uid}/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+  check(await db.storage.from(BUCKET).upload(path, file));
+  check(await db.from("media").insert({ album_id: Number(inp.dataset.upload), path, kind }));
+  say("Dodano plik.");
+  await loadMyAlbums();
+};
+$("#myAlbums").onclick = async e => {
+  const vis = e.target.closest("[data-vis]");
+  if (vis) {
+    check(await db.from("albums").update({ is_public: vis.dataset.pub === "true" }).eq("id", Number(vis.dataset.vis)));
+    await loadMyAlbums(); return;
+  }
+  const del = e.target.closest("[data-del-media]");
+  if (del) {
+    e.stopPropagation();
+    await db.storage.from(BUCKET).remove([del.dataset.path]);
+    check(await db.from("media").delete().eq("id", Number(del.dataset.delMedia)));
+    await loadMyAlbums(); return;
+  }
+  const tile = e.target.closest("[data-lb-url]");
+  if (tile) openLightbox(tile.dataset.lbKind, tile.dataset.lbUrl);
+};
+
+// Feed (#feed)
+$$("#feedLayout button").forEach(b => b.onclick = () => {
+  feedLayout = b.dataset.layout;
+  $$("#feedLayout button").forEach(x => x.classList.toggle("on", x === b));
+  $("#feedList").className = feedLayout;
+});
+$$("#feedKind button").forEach(b => b.onclick = async () => {
+  feedKind = b.dataset.kind;
+  $$("#feedKind button").forEach(x => x.classList.toggle("on", x === b));
+  await loadFeed(true);
+});
+
+async function loadFeed(reset) {
+  if (reset) { feedCursor = null; feedRows = []; feedExhausted = false; $("#feedList").innerHTML = ""; }
+  let collected = [], guard = 0;
+  while (collected.length < 10 && !feedExhausted && guard++ < 6) {
+    const { data, error } = await db.rpc("feed_kind", { before_id: feedCursor, only_kind: feedKind || null });
+    if (error) { say(error.message); break; }
+    if (!data?.length) { feedExhausted = true; break; }
+    feedCursor = data[data.length - 1].id;
+    for (const m of data) {
+      if (feedKind && m.kind !== feedKind) continue;
+      if (!feedRows.some(x => x.id === m.id)) { feedRows.push(m); collected.push(m); }
+    }
+    if (data.length < 10) feedExhausted = true;
+  }
+  const albumIds = [...new Set(collected.map(m => m.album_id))];
+  const { data: albums } = albumIds.length ? await db.from("albums").select("id,owner_id,name").in("id", albumIds) : { data: [] };
+  const ownerIds = [...new Set((albums || []).map(a => a.owner_id))];
+  if (ownerIds.length) {
+    const { data: profs } = await db.from("profiles").select("*").in("id", ownerIds);
+    for (const p of (profs || [])) if (!people.some(x => x.id === p.id)) people.push(p);
+  }
+  const aMap = new Map((albums || []).map(a => [a.id, a]));
+  for (const m of collected) {
+    const a = aMap.get(m.album_id);
+    const owner = a ? profileOf(a.owner_id) : null;
+    const u = await signedUrl(m.path);
+    if (!u) continue;
+    const el = document.createElement("article");
+    el.className = "feed-item";
+    el.innerHTML = `
+      <div class="feed-head"><b class="title-click" data-open="${a?.owner_id || ""}">${esc(owner?.name || "Member")}</b><span class="sub" style="margin:0">${esc(a?.name || "")}</span></div>
+      <div class="feed-media" data-owner="${a?.owner_id || ""}" data-album="${m.album_id}" data-media="${m.id}">
+        ${m.kind === "video"
+          ? `<video src="${esc(u)}" muted playsinline preload="metadata"></video><span class="gif-badge">GIF</span>`
+          : `<img src="${esc(u)}" alt="">`}
+      </div>`;
+    const vid = el.querySelector("video");
+    if (vid) bindGifScrub(vid, el.querySelector(".feed-media"));
+    $("#feedList").appendChild(el);
+  }
+  $("#feedMore").hidden = feedExhausted;
+}
+$("#feedMore").onclick = () => loadFeed(false);
+
+function bindGifScrub(vid, container) {
+  let timerId = null, segs = 1, idx = 0, active = false;
+  const startScrub = () => {
+    if (active) return;
+    active = true;
+    const dur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : 10;
+    segs = Math.max(1, Math.min(5, Math.round((dur / 60) * 5)));
+    idx = 0;
+    const step = () => {
+      if (!active) return;
+      vid.currentTime = ((idx % segs) / segs) * Math.max(0.1, dur - 1);
+      vid.play().catch(() => {});
+      setTimeout(() => { if (active) vid.pause(); }, 950);
+      idx++;
+      timerId = setTimeout(step, 1000);
+    };
+    step();
+  };
+  const stopScrub = () => {
+    active = false;
+    clearTimeout(timerId);
+    vid.pause();
+    vid.currentTime = 0;
+  };
+  container.addEventListener("pointermove", startScrub, { passive: true });
+  container.addEventListener("pointerleave", stopScrub);
+  container.addEventListener("pointercancel", stopScrub);
+}
+
+$("#feedList").onclick = async e => {
+  const head = e.target.closest(".feed-head [data-open]");
+  if (head) { await openProfile(head.dataset.open); return; }
+  const mediaEl = e.target.closest(".feed-media");
+  if (!mediaEl) return;
+  pvOpenAlbumId = Number(mediaEl.dataset.album);
+  pvOpenMediaId = Number(mediaEl.dataset.media);
+  await openProfile(mediaEl.dataset.owner);
+};
+
+// Znajomi i powiadomienia
+async function loadFriends() {
+  friends = check(await db.from("friendships").select("*"));
+  const ids = [...new Set(friends.flatMap(r => [r.from_id, r.to_id]).filter(x => x !== uid))];
+  if (ids.length) {
+    const { data } = await db.from("profiles").select("*").in("id", ids);
+    for (const p of (data || [])) if (!people.some(x => x.id === p.id)) people.push(p);
+  }
+  const inc = friends.filter(r => r.to_id === uid && r.status === "pending");
+  const out = friends.filter(r => r.from_id === uid && r.status === "pending");
+  const acc = friends.filter(r => r.status === "accepted").map(r => r.from_id === uid ? r.to_id : r.from_id);
+  $("#reqIn").innerHTML = inc.map(r => `<div class="row"><div class="row-main" data-open="${r.from_id}"><b>${esc(nameOf(r.from_id))}</b></div><button class="btn sm" data-acc="${r.from_id}">Akceptuj</button><button class="btn sec sm" data-rem="${r.from_id}">Odrzuć</button></div>`).join("") || '<p class="sub">Brak.</p>';
+  $("#reqOut").innerHTML = out.map(r => `<div class="row"><div class="row-main" data-open="${r.to_id}"><b>${esc(nameOf(r.to_id))}</b></div><button class="btn sec sm" data-rem="${r.to_id}">Anuluj</button></div>`).join("") || '<p class="sub">Brak.</p>';
+  $("#friendsList").innerHTML = acc.map(id => `<div class="row"><div class="row-main" data-open="${id}"><b>${esc(nameOf(id))}</b></div><button class="btn sec sm" data-chat="${id}">Chat</button></div>`).join("") || '<p class="sub">Brak znajomych.</p>';
+}
+$("#friends").onclick = async e => {
+  const open = e.target.closest("[data-open]");
+  if (open) { await openProfile(open.dataset.open); return; }
+  const acc = e.target.closest("[data-acc]");
+  if (acc) { await handleFriendAction(acc.dataset.acc, "accept"); return; }
+  const rem = e.target.closest("[data-rem]");
+  if (rem) {
+    const otherId = rem.dataset.rem;
+    await db.from("friendships").delete().or(`and(from_id.eq.${uid},to_id.eq.${otherId}),and(from_id.eq.${otherId},to_id.eq.${uid})`);
+    await loadFriends(); return;
+  }
+  const chat = e.target.closest("[data-chat]");
+  if (chat) { openChat(chat.dataset.chat); show("messages"); }
+};
+
+async function refreshNotifBadge() {
+  const { count } = await db.from("notifications").select("*", { count: "exact", head: true }).eq("user_id", uid).eq("read", false);
+  const n = count || 0;
+  $("#notifBadge").hidden = n <= 0;
+  $("#notifBadge").textContent = n > 99 ? "99+" :
