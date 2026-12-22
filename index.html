@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nearby — Dating</title>
+<style>
+:root{--bg:#141019;--card:#201a28;--line:#322a3d;--text:#f4eff7;--mute:#a397ae;--accent:#ff6f7d;--vip:#f2c66d;color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:#0c0a10;color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+.app{max-width:430px;height:100%;height:100dvh;margin:auto;background:var(--bg);display:flex;flex-direction:column}
+main{flex:1;overflow-y:auto;padding:calc(20px + env(safe-area-inset-top)) 16px 20px}
+.screen{display:none}.screen.active{display:block}
+[hidden]{display:none!important}
+h1{font-size:28px;margin-bottom:12px}
+.sub{color:var(--mute);margin-bottom:14px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input:not([type=checkbox]),select,textarea{width:100%;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+form input,textarea{margin-bottom:10px}
+.btn{width:100%;padding:13px;border-radius:12px;background:var(--accent);color:#23080d;font-weight:700}
+.alt{width:100%;padding:12px;color:var(--mute);margin-top:8px}
+.switch{display:grid;grid-template-columns:1fr 1fr;background:var(--card);border-radius:12px;padding:4px;margin-bottom:14px}
+.switch button{padding:9px;border-radius:9px;color:var(--mute)}
+.switch button.on{background:var(--line);color:var(--text)}
+.check{display:flex;gap:8px;color:var(--mute);margin:4px 0 14px}
+.filters{display:flex;gap:8px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.profile{background:var(--card);border-radius:16px;overflow:hidden;min-width:0;overflow-wrap:anywhere}
+.photo{aspect-ratio:4/3;display:grid;place-items:center;font-size:42px;font-weight:700;background:#59395f}
+.info{padding:10px}
+.info p{color:var(--mute);font-size:13px;margin-bottom:8px}
+.actions{display:flex;gap:6px}
+.actions button{flex:1;padding:8px 4px;border-radius:9px;background:var(--line);font-weight:600}
+.vip{border:1px solid var(--vip);border-radius:14px;padding:14px;margin-bottom:12px;color:var(--vip)}
+.row{display:block;width:100%;text-align:left;padding:13px 0;border-bottom:1px solid var(--line)}
+.row span{display:block;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row em{float:right;color:var(--accent);font-style:normal}
+.bubble{width:fit-content;max-width:85%;padding:9px 13px;border-radius:15px;background:var(--card);margin-bottom:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.bubble.mine{margin-left:auto;background:#59323f}
+#send{display:flex;gap:8px;position:sticky;bottom:-20px;background:var(--bg);padding:10px 0}
+#send input{margin:0}
+#send .btn{width:auto}
+#status{text-align:center;color:var(--vip);padding:0 16px}
+#status:not(:empty){padding:8px 16px}
+nav{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);padding:6px 0 calc(6px + env(safe-area-inset-bottom))}
+nav button{padding:10px;color:var(--mute);font-weight:600}
+nav button.on{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="app">
+<main>
+  <section class="screen active" id="home">
+    <div id="guest">
+      <h1>Meet someone nearby</h1>
+      <p class="sub">No ads. Just people and conversations.</p>
+      <div class="switch">
+        <button type="button" class="on" data-mode="login">Log in</button>
+        <button type="button" data-mode="signup">Sign up</button>
+      </div>
+      <form id="auth">
+        <input id="email" type="email" placeholder="Email" aria-label="Email" autocomplete="email" required>
+        <input id="password" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password" minlength="8" required>
+        <label class="check" id="adultRow" hidden><input type="checkbox" id="adult"> I am 18 or older</label>
+        <button class="btn" id="submit">Log in</button>
+      </form>
+    </div>
+    <div id="member" hidden>
+      <h1>Your profile</h1>
+      <form id="profile">
+        <input name="name" placeholder="First name" aria-label="First name" maxlength="40" required>
+        <input name="age" type="number" placeholder="Age" aria-label="Age" min="18" max="99" required>
+        <input name="city" placeholder="City" aria-label="City" maxlength="60" required>
+        <textarea name="bio" placeholder="About you" aria-label="About you" maxlength="300" rows="3"></textarea>
+        <button class="btn">Save profile</button>
+      </form>
+      <button type="button" class="alt" id="logout">Log out</button>
+    </div>
+  </section>
+
+  <section class="screen" id="discover">
+    <h1>Discover</h1>
+    <div class="filters">
+      <select id="city" aria-label="City"></select>
+      <select id="age" aria-label="Age">
+        <option value="18-99">All ages</option>
+        <option value="18-24">18–24</option>
+        <option value="25-30">25–30</option>
+        <option value="31-99">31+</option>
+      </select>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section class="screen" id="messages">
+    <div id="inbox">
+      <h1>Messages</h1>
+      <p class="sub" id="count"></p>
+      <div class="vip">🔒 VIP: more than 3 new chats. Coming soon.</div>
+      <div id="list"></div>
+    </div>
+    <div id="thread" hidden>
+      <button type="button" class="alt" id="back">Back to inbox</button>
+      <h1 id="peerName"></h1>
+      <div id="bubbles"></div>
+      <form id="send">
+        <input id="text" placeholder="Message" aria-label="Message" maxlength="2000" autocomplete="off" required>
+        <button class="btn">Send</button>
+      </form>
+    </div>
+  </section>
+</main>
+<p id="status" role="status"></p>
+<nav>
+  <button type="button" class="on" data-tab="home">Profile</button>
+  <button type="button" data-tab="discover">Discover</button>
+  <button type="button" data-tab="messages">Messages</button>
+</nav>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script>
+const db = window.supabase.createClient(
+  "https://rkikkoaxnzuhykqaosyo.supabase.co",
+  "sb_publishable__pIZbbgSmYR--r8CqO42bg_pm2naq5p"
+);
+const $ = s => document.querySelector(s), $$ = s => document.querySelectorAll(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+let uid = null, mode = "login", hasProfile = false, peer = null, channel = null;
+let people = [], msgs = [], likes = [], timer;
+
+function say(text) {
+  $("#status").textContent = text;
+  clearTimeout(timer);
+  timer = setTimeout(() => $("#status").textContent = "", 5000);
+}
+function check({ data, error }) {
+  if (error) { say(error.message); throw error; }
+  return data;
+}
+const nameOf = id => people.find(p => p.id === id)?.name || "Member";
+const other = m => m.sender_id === uid ? m.recipient_id : m.sender_id;
+
+function show(tab) {
+  if (tab !== "home" && !hasProfile) {
+    say(uid ? "Save your profile first." : "Log in first.");
+    tab = "home";
+  }
+  $$(".screen").forEach(s => s.classList.toggle("active", s.id === tab));
+  $$("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  $("main").scrollTop = 0;
+}
+$$("nav button").forEach(b => b.onclick = () => {
+  show(b.dataset.tab);
+  if (hasProfile && b.dataset.tab !== "home") load().catch(console.error);
+});
+
+$$("[data-mode]").forEach(b => b.onclick = () => {
+  mode = b.dataset.mode;
+  const signup = mode === "signup";
+  $$("[data-mode]").forEach(x => x.classList.toggle("on", x === b));
+  $("#adultRow").hidden = !signup;
+  $("#adult").required = signup;
+  $("#password").autocomplete = signup ? "new-password" : "current-password";
+  $("#submit").textContent = signup ? "Create account" : "Log in";
+});
+
+$("#auth").onsubmit = async e => {
+  e.preventDefault();
+  const creds = { email: $("#email").value.trim(), password: $("#password").value };
+  $("#submit").disabled = true;
+  try {
+    const data = check(mode === "signup"
+      ? await db.auth.signUp({ ...creds, options: { emailRedirectTo: location.origin + location.pathname } })
+      : await db.auth.signInWithPassword(creds));
+    if (!data.session) say("Check your email to confirm your account.");
+  } catch (err) {
+    say(err.message);
+  } finally {
+    $("#submit").disabled = false;
+  }
+};
+$("#logout").onclick = async () => check(await db.auth.signOut());
+
+async function start(session) {
+  const id = session?.user.id || null;
+  if (id === uid) return;
+  uid = id;
+  hasProfile = false;
+  peer = null;
+  people = []; msgs = []; likes = [];
+  if (channel) { db.removeChannel(channel); channel = null; }
+  $("#profile").reset();
+  $("#auth").reset();
+  $("#grid").innerHTML = $("#list").innerHTML = $("#bubbles").innerHTML = "";
+  $("#thread").hidden = true;
+  $("#inbox").hidden = false;
+  $("#guest").hidden = !!uid;
+  $("#member").hidden = !uid;
+  show("home");
+  if (!uid) return;
+  const mine = check(await db.from("profiles").select("*").eq("id", id).maybeSingle());
+  if (id !== uid) return;
+  if (mine) {
+    for (const key of ["name", "age", "city", "bio"]) $("#profile").elements[key].value = mine[key];
+    hasProfile = true;
+    await load();
+    show("discover");
+  }
+  channel = db.channel("inbox-" + id)
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" },
+      () => load().catch(console.error))
+    .subscribe();
+}
+db.auth.onAuthStateChange((event, session) => {
+  setTimeout(() => start(session).catch(err => say(err.message)), 0);
+});
+
+$("#profile").onsubmit = async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  check(await db.from("profiles").upsert({
+    id: uid, name: f.name.trim(), age: Number(f.age), city: f.city.trim(), bio: f.bio.trim()
+  }));
+  hasProfile = true;
+  say("Profile saved.");
+  await load();
+};
+
+async function load() {
+  const id = uid;
+  if (!id || !hasProfile) return;
+  const [p, l, m] = await Promise.all([
+    db.from("profiles").select("*").neq("id", id).limit(200),
+    db.from("likes").select("*"),
+    db.from("messages").select("*").order("id", { ascending: false }).limit(1000)
+  ]);
+  if (id !== uid) return;
+  people = check(p);
+  likes = check(l);
+  msgs = check(m).reverse();
+  const missing = [...new Set(msgs.map(other))].filter(x => !people.some(q => q.id === x));
+  if (missing.length) {
+    const extra = check(await db.from("profiles").select("*").in("id", missing));
+    if (id !== uid) return;
+    people.push(...extra);
+  }
+  const city = $("#city").value;
+  $("#city").innerHTML = '<option value="">All cities</option>' +
+    [...new Set(people.map(q => q.city))].sort().map(c => `<option>${esc(c)}</option>`).join("");
+  $("#city").value = city;
+  if ($("#city").selectedIndex < 0) $("#city").value = "";
+  renderGrid();
+  renderMessages();
+}
+
+function renderGrid() {
+  const city = $("#city").value, [min, max] = $("#age").value.split("-").map(Number);
+  const found = people.filter(p => (!city || p.city === city) && p.age >= min && p.age <= max);
+  $("#grid").innerHTML = found.map(p => {
+    const liked = likes.some(l => l.from_id === uid && l.to_id === p.id);
+    const match = liked && likes.some(l => l.from_id === p.id && l.to_id === uid);
+    return `<article class="profile">
+      <div class="photo">${esc([...p.name][0])}</div>
+      <div class="info">
+        <b>${esc(p.name)}, ${p.age}</b>
+        <p>${esc(p.city)}${match ? " · It’s a match" : ""}<br>${esc(p.bio)}</p>
+        <div class="actions">
+          <button type="button" data-like="${p.id}" ${liked ? "disabled" : ""}>${liked ? "Liked" : "Like"}</button>
+          <button type="button" data-chat="${p.id}">Chat</button>
+        </div>
+      </div>
+    </article>`;
+  }).join("") || '<p class="sub">No profiles found.</p>';
+}
+$("#city").onchange = $("#age").onchange = renderGrid;
+
+$("#grid").onclick = async e => {
+  const button = e.target.closest("button");
+  if (!button) return;
+  const { like, chat } = button.dataset;
+  if (chat) { openChat(chat); show("messages"); return; }
+  button.disabled = true;
+  const { error } = await db.from("likes").insert({ from_id: uid, to_id: like });
+  if (error && error.code !== "23505") { button.disabled = false; say(error.message); return; }
+  await load();
+};
+
+function renderMessages() {
+  const latest = new Map(), first = new Map();
+  for (const m of msgs) {
+    if (!first.has(other(m))) first.set(other(m), m.sender_id);
+    latest.set(other(m), m);
+  }
+  const used = [...first.values()].filter(s => s === uid).length;
+  $("#count").textContent = `${Math.min(used, 3)} of 3 free new chats used`;
+  $("#list").innerHTML = [...latest].sort((a, b) => b[1].id - a[1].id).map(([id, m]) =>
+    `<button type="button" class="row" data-id="${id}">
+      <b>${esc(nameOf(id))}</b>${m.sender_id !== uid ? "<em>Reply</em>" : ""}
+      <span>${esc(m.body)}</span>
+    </button>`).join("") || '<p class="sub">No chats yet. Find someone in Discover.</p>';
+  if (!peer) return;
+  $("#peerName").textContent = nameOf(peer);
+  $("#bubbles").innerHTML = msgs.filter(m => other(m) === peer).map(m =>
+    `<div class="bubble ${m.sender_id === uid ? "mine" : ""}">${esc(m.body)}</div>`).join("");
+}
+function openChat(id) {
+  peer = id;
+  $("#text").value = "";
+  $("#inbox").hidden = true;
+  $("#thread").hidden = false;
+  renderMessages();
+}
+$("#list").onclick = e => {
+  const row = e.target.closest(".row");
+  if (row) openChat(row.dataset.id);
+};
+$("#back").onclick = () => {
+  peer = null;
+  $("#thread").hidden = true;
+  $("#inbox").hidden = false;
+};
+
+$("#send").onsubmit = async e => {
+  e.preventDefault();
+  const body = $("#text").value.trim(), button = e.target.querySelector("button");
+  if (!body || !peer) return;
+  button.disabled = true;
+  const { error } = await db.from("messages").insert({ sender_id: uid, recipient_id: peer, body });
+  button.disabled = false;
+  if (error) {
+    say(error.message.includes("VIP_LIMIT") ? "You’ve used your 3 free chats. VIP is coming soon." : error.message);
+    return;
+  }
+  $("#text").value = "";
+  await load();
+  $("main").scrollTop = $("main").scrollHeight;
+};
+</script>
+</body>
+</html>
