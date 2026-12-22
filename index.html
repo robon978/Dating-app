@@ -351,14 +351,19 @@ body.guest .screen:not(#home){display:none!important}
 #brand{font-size:26px;font-weight:800;margin-right:auto}
 .ico{width:40px;height:40px;display:grid;place-items:center}
 .ico svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round}
-#avatar{width:32px;height:32px;border-radius:50%;background:#fff;border:1px solid var(--line)}
+#avatar{display:block;width:32px;height:32px;border-radius:50%;overflow:hidden;background:#fff;border:1px solid var(--line)}
+#avatar img{width:100%;height:100%;object-fit:cover}
 #section{font-size:14px;margin-top:8px;min-height:20px}
 #menu{position:absolute;right:16px;top:calc(100% - 26px);z-index:5;width:210px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px}
 #menu button,.theme,.opt{display:block;width:100%;text-align:left;padding:12px;border-radius:9px}
-.theme,.opt{background:var(--card);margin-bottom:8px}
+.theme,.opt,.box{background:var(--card);margin-bottom:8px}
 .theme.on{outline:2px solid var(--accent)}
+.box{border-radius:14px;padding:12px;overflow-wrap:anywhere}
+.box img,.box video{display:block;width:100%;border-radius:10px;margin:10px 0 6px}
+.small{padding:8px 10px;margin:4px 6px 0 0;border-radius:9px;background:var(--line)}
 #recover{position:fixed;inset:0;z-index:10;background:var(--bg);padding:60px 20px}
-.photo{color:#fff}
+.photo{position:relative;overflow:hidden;color:#fff}
+.photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 :root[data-theme=gray]{--bg:#1c1c1e;--card:#2a2a2d;--line:#3c3c40;--text:#f2f2f2;--mute:#a5a5aa}
 :root[data-theme=white]{--bg:#fff;--card:#f2f1f4;--line:#d9d6dd;--text:#1b1820;--mute:#66606d;--vip:#8a5b00;color-scheme:light}
 :root[data-theme=gray] body{background:#141416}
@@ -369,15 +374,20 @@ body.guest .screen:not(#home){display:none!important}
 (() => {
 const APP_NAME = "Datingapp";
 const fromRecovery = location.hash.includes("type=recovery");
+const TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/webm": "webm" };
 
 async function init() {
   const q = s => document.querySelector(s), all = s => document.querySelectorAll(s);
   const main = q("main");
-  if (q(".top") || !main || !q("#home") || typeof db === "undefined") return;
-  let userId = null, authSeen = false;
+  if (q(".top") || !main || typeof db === "undefined") return;
+  let userId = null, authSeen = false, avatarPath = null, lastId = null, feedRun = 0;
+  const cache = new Map();
   const notify = t => typeof say === "function" ? say(t) : alert(t);
+  const fail = e => notify(e.message);
+  const ok = ({ data, error }) => { if (error) throw error; return data; };
   const safe = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const redirectTo = location.origin + location.pathname;
+  const store = () => db.storage.from("media");
 
   main.insertAdjacentHTML("beforebegin", `
   <header class="top">
@@ -398,9 +408,13 @@ async function init() {
   </header>`);
 
   main.insertAdjacentHTML("beforeend", `
-  <section class="screen" id="feed"><p class="sub">Zdjęcia i nagrania: w kolejnym kroku.</p></section>
+  <section class="screen" id="feed"><div id="feedList"></div><button type="button" class="btn" id="more" hidden>Załaduj więcej</button></section>
   <section class="screen" id="view"><div id="preview"></div></section>
-  <section class="screen" id="gallery"><p class="sub">Albumy i przesyłanie: w kolejnym kroku.</p></section>
+  <section class="screen" id="gallery">
+    <form id="newAlbum"><input id="albumName" placeholder="Nazwa albumu" maxlength="60" required><button class="btn">Utwórz album prywatny</button></form>
+    <p class="sub">Zdjęcie profilowe widzą inni, nawet jeśli pochodzi z prywatnego albumu.</p>
+    <div id="albums"></div>
+  </section>
   <section class="screen" id="settings">
     <p class="sub">Motyw</p>
     <button type="button" class="theme" data-theme-id="">Oryginalny</button>
@@ -412,6 +426,11 @@ async function init() {
     <p class="sub">Filtry (płeć, wiek, brak zdjęcia): wkrótce.</p>
   </section>`);
 
+  q("#member")?.insertAdjacentHTML("afterbegin", `
+  <div class="box">Zdjęcie profilowe
+    <input type="file" id="avatarFile" accept="image/jpeg,image/png,image/webp">
+    <button type="button" class="small" id="avatarOff">Usuń zdjęcie profilowe</button>
+  </div>`);
   q("#auth")?.insertAdjacentHTML("afterend", '<button type="button" class="alt" id="forgot">Nie pamiętasz hasła?</button>');
   document.body.insertAdjacentHTML("beforeend", `
   <div id="recover" hidden><form id="newPass">
@@ -419,93 +438,239 @@ async function init() {
     <button class="btn">Zapisz hasło</button>
   </form></div>`);
 
-  const titles = { discover: "Discover", feed: "Feed", messages: "Messages", view: "Mój profil", gallery: "Moja galeria", settings: "Ustawienia" };
-  q("#brand").textContent = APP_NAME;
-  document.title = APP_NAME;
+  async function sign(paths) {
+    const need = [...new Set(paths.filter(p => p && !(cache.get(p)?.until > Date.now())))];
+    if (need.length) {
+      for (const item of ok(await store().createSignedUrls(need, 600))) {
+        if (item.signedUrl) cache.set(item.path, { url: item.signedUrl, until: Date.now() + 540000 });
+      }
+    }
+    return p => cache.get(p)?.url;
+  }
+  const picture = url => url ? `<img src="${safe(url)}" alt="">` : "";
+  const element = (m, url) => !url ? "<p>Plik niedostępny</p>" : m.kind === "video"
+    ? `<video src="${safe(url)}" controls playsinline preload="metadata"></video>` : picture(url);
+  const myProfile = async () => ok(await db.from("profiles").select("*").eq("id", userId).maybeSingle());
 
+  async function refreshAvatar() {
+    const id = userId;
+    if (!id) return;
+    const p = await myProfile();
+    const url = p?.avatar_path ? (await sign([p.avatar_path]))(p.avatar_path) : null;
+    if (id !== userId) return;
+    avatarPath = p?.avatar_path || null;
+    q("#avatar").innerHTML = picture(url);
+  }
+  async function setAvatar(path) {
+    const rows = ok(await db.from("profiles").update({ avatar_path: path }).eq("id", userId).select("id"));
+    if (!rows.length) throw new Error("Najpierw zapisz profil.");
+    await refreshAvatar();
+  }
+  async function upload(file, prefix = "") {
+    const ext = TYPES[file.type];
+    if (!ext) throw new Error("Dozwolone: JPG, PNG, WEBP, MP4, WEBM.");
+    if (file.size > 52428800) throw new Error("Plik może mieć maksymalnie 50 MB.");
+    const path = `${userId}/${prefix}${crypto.randomUUID()}.${ext}`;
+    ok(await store().upload(path, file, { contentType: file.type }));
+    return path;
+  }
+  async function dropOldAvatar(path) {
+    if (path?.startsWith(userId + "/avatar-")) ok(await store().remove([path]));
+  }
+
+  async function decorate() {
+    if (typeof people === "undefined") return;
+    const cards = [...all("#grid article")].map(card => {
+      const id = card.querySelector("[data-chat]")?.dataset.chat;
+      return { card, path: people.find(p => p.id === id)?.avatar_path };
+    }).filter(c => c.path);
+    if (!cards.length) return;
+    const url = await sign(cards.map(c => c.path));
+    cards.forEach(({ card, path }) => {
+      const box = card.querySelector(".photo");
+      if (box && !box.querySelector("img")) box.insertAdjacentHTML("beforeend", picture(url(path)));
+    });
+  }
+  if (q("#grid")) new MutationObserver(() => decorate().catch(console.error)).observe(q("#grid"), { childList: true });
+
+  async function showPreview() {
+    const id = userId, box = q("#preview");
+    box.innerHTML = "";
+    const p = await myProfile();
+    const url = p?.avatar_path ? (await sign([p.avatar_path]))(p.avatar_path) : null;
+    if (id !== userId) return;
+    box.innerHTML = !p ? '<p class="sub">Najpierw zapisz profil.</p>' : `<div class="grid"><article class="profile">
+      <div class="photo">${safe([...String(p.name || "?")][0])}${picture(url)}</div>
+      <div class="info"><b>${safe(p.name)}, ${safe(p.age)}</b><p>${safe(p.city)}<br>${safe(p.bio)}</p></div>
+    </article></div>`;
+  }
+
+  async function loadGallery() {
+    const id = userId;
+    const [albums, files] = await Promise.all([
+      db.from("albums").select("*").eq("owner_id", id).order("id", { ascending: false }).then(ok),
+      db.from("media").select("*").eq("owner_id", id).order("id", { ascending: false }).then(ok)
+    ]);
+    const url = await sign(files.map(m => m.path));
+    if (id !== userId) return;
+    q("#albums").innerHTML = albums.map(a => `<div class="box">
+      <b>${safe(a.name)}</b> · ${a.is_public ? "publiczny" : "prywatny"}
+      <label class="opt"><input type="checkbox" data-public="${a.id}" ${a.is_public ? "checked" : ""}> Publiczny</label>
+      <label>Dodaj zdjęcia lub nagrania<input type="file" data-album="${a.id}" accept="${Object.keys(TYPES).join()}" multiple></label>
+      ${files.filter(m => m.album_id === a.id).map(m => `${element(m, url(m.path))}
+        ${m.kind === "image" ? `<button type="button" class="small" data-avatar="${safe(m.path)}">Ustaw jako awatar</button>` : ""}
+        <button type="button" class="small" data-del="${m.id}" data-path="${safe(m.path)}">Usuń</button>`).join("")}
+    </div>`).join("") || '<p class="sub">Nie masz jeszcze albumów.</p>';
+  }
+
+  q("#newAlbum").onsubmit = async e => {
+    e.preventDefault();
+    const name = q("#albumName").value.trim();
+    if (!name) return;
+    try {
+      ok(await db.from("albums").insert({ owner_id: userId, name }));
+      e.target.reset();
+      await loadGallery();
+    } catch (err) { fail(err); }
+  };
+  q("#albums").onchange = async e => {
+    const input = e.target;
+    input.disabled = true;
+    try {
+      if (input.dataset.public) {
+        ok(await db.from("albums").update({ is_public: input.checked }).eq("id", input.dataset.public));
+      } else if (input.dataset.album) {
+        notify("Przesyłanie…");
+        for (const file of input.files) {
+          const path = await upload(file);
+          const { error } = await db.from("media").insert({
+            owner_id: userId, album_id: Number(input.dataset.album), path,
+            kind: file.type.startsWith("video") ? "video" : "image"
+          });
+          if (error) { await store().remove([path]); throw error; }
+        }
+        notify("Dodano.");
+      }
+    } catch (err) { fail(err); }
+    await loadGallery().catch(fail);
+  };
+  q("#albums").onclick = async e => {
+    const button = e.target.closest("button");
+    if (!button) return;
+    const { avatar, del, path } = button.dataset;
+    button.disabled = true;
+    try {
+      if (avatar) {
+        const old = avatarPath;
+        await setAvatar(avatar);
+        await dropOldAvatar(old);
+        notify("Ustawiono zdjęcie profilowe.");
+      } else if (del) {
+        if (path === avatarPath) await setAvatar(null);
+        ok(await store().remove([path]));
+        ok(await db.from("media").delete().eq("id", del));
+        cache.delete(path);
+        await loadGallery();
+      }
+    } catch (err) { fail(err); }
+    button.disabled = false;
+  };
+
+  if (q("#avatarFile")) q("#avatarFile").onchange = async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      if (!file.type.startsWith("image/")) throw new Error("Wybierz zdjęcie.");
+      if (!await myProfile()) throw new Error("Najpierw zapisz profil.");
+      const old = avatarPath;
+      await setAvatar(await upload(file, "avatar-"));
+      await dropOldAvatar(old);
+      notify("Ustawiono zdjęcie profilowe.");
+    } catch (err) { fail(err); }
+    e.target.value = "";
+  };
+  if (q("#avatarOff")) q("#avatarOff").onclick = async () => {
+    try {
+      const old = avatarPath;
+      await setAvatar(null);
+      await dropOldAvatar(old);
+    } catch (err) { fail(err); }
+  };
+
+  async function loadFeed(reset) {
+    if (reset) { lastId = null; feedRun++; q("#feedList").innerHTML = ""; q("#more").hidden = true; }
+    const run = feedRun, more = q("#more");
+    more.disabled = true;
+    try {
+      const rows = ok(await db.rpc("feed", { before_id: lastId }));
+      const owners = rows.length ? ok(await db.from("profiles").select("id,name").in("id", rows.map(m => m.owner_id))) : [];
+      const url = await sign(rows.map(m => m.path));
+      if (run !== feedRun) return;
+      q("#feedList").insertAdjacentHTML("beforeend", rows.map(m =>
+        `<div class="box"><b>${safe(owners.find(o => o.id === m.owner_id)?.name || "Member")}</b>${element(m, url(m.path))}</div>`).join(""));
+      if (rows.length) lastId = rows[rows.length - 1].id;
+      more.hidden = rows.length < 10;
+      if (!q("#feedList").children.length) q("#feedList").innerHTML = '<p class="sub">Brak publicznych zdjęć i nagrań.</p>';
+    } finally {
+      if (run === feedRun) more.disabled = false;
+    }
+  }
+  q("#more").onclick = () => loadFeed(false).catch(fail);
+
+  const boxes = [["#active", "is_active"], ["#block", "block_new_chats"]];
+  async function loadSettings() {
+    boxes.forEach(([s]) => q(s).disabled = true);
+    const p = await myProfile();
+    boxes.forEach(([s, col]) => { if (p) { q(s).checked = p[col]; q(s).disabled = false; } });
+  }
+  boxes.forEach(([s, col]) => q(s).onchange = async e => {
+    const box = e.target;
+    const { error } = await db.from("profiles").update({ [col]: box.checked }).eq("id", userId);
+    if (error) { box.checked = !box.checked; fail(error); }
+  });
+
+  const titles = { discover: "Discover", feed: "Feed", messages: "Messages", view: "Mój profil", gallery: "Moja galeria", settings: "Ustawienia" };
+  q("#brand").textContent = document.title = APP_NAME;
   const current = () => q(".screen.active")?.id || "home";
   function header() {
     document.body.classList.toggle("guest", !userId);
-    const id = current();
-    q("#section").textContent = !userId ? "Log in" : id === "home" ? "Edit profile" : titles[id] || "";
+    q("#section").textContent = !userId ? "Log in" : current() === "home" ? "Edit profile" : titles[current()] || "";
     all(".top .ico").forEach(b => b.hidden = !userId);
     q("#menu").hidden = true;
   }
   function go(tab) {
-    if (!userId) tab = "home";
-    if (typeof show === "function") show(tab);
-    else all(".screen").forEach(s => s.classList.toggle("active", s.id === tab));
+    show(userId ? tab : "home");
     header();
   }
   const watcher = new MutationObserver(header);
   all(".screen").forEach(s => watcher.observe(s, { attributes: true, attributeFilter: ["class"] }));
 
-  async function showPreview() {
-    const box = q("#preview");
-    box.innerHTML = "";
-    const id = userId;
-    if (!id) return;
-    const { data: p, error } = await db.from("profiles").select("*").eq("id", id).maybeSingle();
-    if (error) return notify(error.message);
-    if (id !== userId) return;
-    if (!p) { box.innerHTML = '<p class="sub">Najpierw zapisz profil.</p>'; return; }
-    box.innerHTML = `<div class="grid"><article class="profile">
-      <div class="photo">${safe([...String(p.name || "?")][0])}</div>
-      <div class="info"><b>${safe(p.name || "Member")}${p.age ? ", " + safe(p.age) : ""}</b>
-        <p>${safe(p.city)}<br>${safe(p.bio)}</p></div>
-    </article></div>`;
-  }
-
-  const boxes = [["#active", "is_active"], ["#block", "block_new_chats"]];
-  async function loadSettings() {
-    boxes.forEach(([s]) => q(s).disabled = true);
-    const { data, error } = await db.from("profiles").select("*").eq("id", userId).maybeSingle();
-    if (error) return notify(error.message);
-    boxes.forEach(([s, col]) => {
-      if (!data || !(col in data)) return;
-      q(s).checked = data[col];
-      q(s).disabled = false;
-    });
-    if (!data) notify("Najpierw zapisz profil.");
-  }
-  boxes.forEach(([s, col]) => q(s).onchange = async e => {
-    const box = e.target;
-    box.disabled = true;
-    const { error } = await db.from("profiles").update({ [col]: box.checked }).eq("id", userId);
-    box.disabled = false;
-    if (error) { box.checked = !box.checked; notify(error.message); }
-  });
-
+  const open = {
+    view: showPreview, gallery: loadGallery, settings: loadSettings,
+    feed: () => loadFeed(true), messages: () => load()
+  };
   all("[data-go]").forEach(b => b.onclick = () => {
     const tab = b.dataset.go;
     if (tab === "messages") q("#back")?.click();
     go(tab);
-    if (current() !== tab) return;
-    if (tab === "view") showPreview().catch(err => notify(err.message));
-    if (tab === "settings") loadSettings().catch(err => notify(err.message));
-    if (tab === "messages" && typeof load === "function") load().catch(console.error);
+    if (current() === tab && open[tab]) open[tab]().catch(fail);
   });
   q("#brand").onclick = () => {
     go("discover");
-    if (userId && typeof load === "function") load().catch(console.error);
+    if (userId) load().catch(fail);
   };
   q("#burger").onclick = () => q("#menu").hidden = !q("#menu").hidden;
   document.addEventListener("click", e => {
     if (!e.target.closest("#menu, #burger")) q("#menu").hidden = true;
   });
-
   q("#menuOut").onclick = async () => {
     q("#menu").hidden = true;
     const { error } = await db.auth.signOut({ scope: "local" });
-    if (error) return notify(error.message);
-    userId = null;
-    go("home");
-    if (q("#guest")) q("#guest").hidden = false;
-    if (q("#member")) q("#member").hidden = true;
+    if (error) fail(error);
   };
 
   if (q("#forgot")) q("#forgot").onclick = async () => {
-    const email = q("#email")?.value.trim();
+    const email = q("#email").value.trim();
     if (!email) return notify("Wpisz e-mail w polu powyżej.");
     const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo });
     notify(error ? error.message : "Sprawdź pocztę, aby ustawić nowe hasło.");
@@ -513,7 +678,7 @@ async function init() {
   q("#newPass").onsubmit = async e => {
     e.preventDefault();
     const { error } = await db.auth.updateUser({ password: q("#pass2").value });
-    if (error) return notify(error.message);
+    if (error) return fail(error);
     e.target.reset();
     q("#recover").hidden = true;
     notify("Hasło zmienione.");
@@ -530,27 +695,35 @@ async function init() {
   try { saved = localStorage.getItem("theme") || ""; } catch {}
   setTheme(saved);
 
+  function setUser(session) {
+    const id = session?.user?.id || null;
+    if (id !== userId) {
+      userId = id;
+      avatarPath = null;
+      feedRun++;
+      cache.clear();
+      ["#avatar", "#preview", "#albums", "#feedList"].forEach(s => q(s).innerHTML = "");
+      q("#more").hidden = true;
+      setTimeout(() => refreshAvatar().catch(console.error), 0);
+    }
+    if (!id) q("#recover").hidden = true;
+    header();
+  }
   db.auth.onAuthStateChange((event, session) => {
     authSeen = true;
-    userId = session?.user?.id || null;
+    setUser(session);
     if (event === "PASSWORD_RECOVERY") q("#recover").hidden = false;
-    if (!userId) {
-      q("#preview").innerHTML = "";
-      q("#recover").hidden = true;
-    }
-    header();
   });
+  header();
 
   try {
     const { data, error } = await db.auth.getSession();
     if (error) throw error;
-    if (!authSeen) userId = data.session?.user?.id || null;
-    header();
-    if (!authSeen && typeof start === "function") await start(data.session);
-  } catch (err) {
-    header();
-    notify(err.message);
-  }
+    if (!authSeen) {
+      setUser(data.session);
+      await start(data.session);
+    }
+  } catch (err) { fail(err); }
 }
 
 const run = () => init().catch(console.error);
